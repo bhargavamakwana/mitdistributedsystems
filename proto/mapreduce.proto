@@ -1,0 +1,36 @@
+syntax = "proto3";
+
+import "google/protobuf/timestamp.proto";
+import "google/protobuf/duration.proto";
+import "google/protobuf/empty.proto";
+package mapreduce;
+
+message Task {
+  string name = 1;
+  string path = 2;
+  TaskType type = 3;
+}
+
+message WorkerId {
+  string id = 1;
+}
+
+enum TaskType {
+  MAP = 0;
+  REDUCE = 1;
+}
+
+message PingResponse {
+  string message = 1;
+}
+
+message HeartBeat {
+  google.protobuf.Timestamp last_seen = 1;
+  google.protobuf.Duration timeout = 2;
+}
+
+service MapReducer {
+  rpc GetTask (google.protobuf.Empty) returns (Task);
+  rpc Ping (google.protobuf.Empty) returns (PingResponse);
+  rpc SendTaskStatus (google.protobuf.Empty) returns (Task);
+}
