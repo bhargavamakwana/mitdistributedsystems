@@ -2,16 +2,38 @@
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct Task {
     #[prost(string, tag = "1")]
-    pub name: ::prost::alloc::string::String,
-    #[prost(string, tag = "2")]
-    pub path: ::prost::alloc::string::String,
+    pub id: ::prost::alloc::string::String,
+    #[prost(string, repeated, tag = "2")]
+    pub path: ::prost::alloc::vec::Vec<::prost::alloc::string::String>,
     #[prost(enumeration = "TaskType", tag = "3")]
     pub r#type: i32,
+    #[prost(int32, tag = "4")]
+    pub n_reduce: i32,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct WorkerId {
+    #[prost(string, tag = "1")]
+    pub id: ::prost::alloc::string::String,
 }
 #[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct PingResponse {
     #[prost(string, tag = "1")]
     pub message: ::prost::alloc::string::String,
+}
+#[derive(Clone, PartialEq, Eq, Hash, ::prost::Message)]
+pub struct SendTaskResponse {
+    #[prost(oneof = "send_task_response::Response", tags = "1, 2")]
+    pub response: ::core::option::Option<send_task_response::Response>,
+}
+/// Nested message and enum types in `SendTaskResponse`.
+pub mod send_task_response {
+    #[derive(Clone, PartialEq, Eq, Hash, ::prost::Oneof)]
+    pub enum Response {
+        #[prost(string, tag = "1")]
+        Message(::prost::alloc::string::String),
+        #[prost(message, tag = "2")]
+        Task(super::Task),
+    }
 }
 #[derive(Clone, Copy, PartialEq, Eq, Hash, ::prost::Message)]
 pub struct HeartBeat {
@@ -139,8 +161,11 @@ pub mod map_reducer_client {
         }
         pub async fn get_task(
             &mut self,
-            request: impl tonic::IntoRequest<()>,
-        ) -> std::result::Result<tonic::Response<super::Task>, tonic::Status> {
+            request: impl tonic::IntoRequest<super::WorkerId>,
+        ) -> std::result::Result<
+            tonic::Response<super::SendTaskResponse>,
+            tonic::Status,
+        > {
             self.inner
                 .ready()
                 .await
@@ -178,6 +203,27 @@ pub mod map_reducer_client {
             req.extensions_mut().insert(GrpcMethod::new("mapreduce.MapReducer", "Ping"));
             self.inner.unary(req, path, codec).await
         }
+        pub async fn send_task_status(
+            &mut self,
+            request: impl tonic::IntoRequest<super::Task>,
+        ) -> std::result::Result<tonic::Response<()>, tonic::Status> {
+            self.inner
+                .ready()
+                .await
+                .map_err(|e| {
+                    tonic::Status::unknown(
+                        format!("Service was not ready: {}", e.into()),
+                    )
+                })?;
+            let codec = tonic_prost::ProstCodec::default();
+            let path = http::uri::PathAndQuery::from_static(
+                "/mapreduce.MapReducer/SendTaskStatus",
+            );
+            let mut req = request.into_request();
+            req.extensions_mut()
+                .insert(GrpcMethod::new("mapreduce.MapReducer", "SendTaskStatus"));
+            self.inner.unary(req, path, codec).await
+        }
     }
 }
 /// Generated server implementations.
@@ -195,12 +241,19 @@ pub mod map_reducer_server {
     pub trait MapReducer: std::marker::Send + std::marker::Sync + 'static {
         async fn get_task(
             &self,
-            request: tonic::Request<()>,
-        ) -> std::result::Result<tonic::Response<super::Task>, tonic::Status>;
+            request: tonic::Request<super::WorkerId>,
+        ) -> std::result::Result<
+            tonic::Response<super::SendTaskResponse>,
+            tonic::Status,
+        >;
         async fn ping(
             &self,
             request: tonic::Request<()>,
         ) -> std::result::Result<tonic::Response<super::PingResponse>, tonic::Status>;
+        async fn send_task_status(
+            &self,
+            request: tonic::Request<super::Task>,
+        ) -> std::result::Result<tonic::Response<()>, tonic::Status>;
     }
     #[derive(Debug)]
     pub struct MapReducerServer<T> {
@@ -281,14 +334,17 @@ pub mod map_reducer_server {
                 "/mapreduce.MapReducer/GetTask" => {
                     #[allow(non_camel_case_types)]
                     struct GetTaskSvc<T: MapReducer>(pub Arc<T>);
-                    impl<T: MapReducer> tonic::server::UnaryService<()>
+                    impl<T: MapReducer> tonic::server::UnaryService<super::WorkerId>
                     for GetTaskSvc<T> {
-                        type Response = super::Task;
+                        type Response = super::SendTaskResponse;
                         type Future = BoxFuture<
                             tonic::Response<Self::Response>,
                             tonic::Status,
                         >;
-                        fn call(&mut self, request: tonic::Request<()>) -> Self::Future {
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::WorkerId>,
+                        ) -> Self::Future {
                             let inner = Arc::clone(&self.0);
                             let fut = async move {
                                 <T as MapReducer>::get_task(&inner, request).await
@@ -342,6 +398,49 @@ pub mod map_reducer_server {
                     let inner = self.inner.clone();
                     let fut = async move {
                         let method = PingSvc(inner);
+                        let codec = tonic_prost::ProstCodec::default();
+                        let mut grpc = tonic::server::Grpc::new(codec)
+                            .apply_compression_config(
+                                accept_compression_encodings,
+                                send_compression_encodings,
+                            )
+                            .apply_max_message_size_config(
+                                max_decoding_message_size,
+                                max_encoding_message_size,
+                            );
+                        let res = grpc.unary(method, req).await;
+                        Ok(res)
+                    };
+                    Box::pin(fut)
+                }
+                "/mapreduce.MapReducer/SendTaskStatus" => {
+                    #[allow(non_camel_case_types)]
+                    struct SendTaskStatusSvc<T: MapReducer>(pub Arc<T>);
+                    impl<T: MapReducer> tonic::server::UnaryService<super::Task>
+                    for SendTaskStatusSvc<T> {
+                        type Response = ();
+                        type Future = BoxFuture<
+                            tonic::Response<Self::Response>,
+                            tonic::Status,
+                        >;
+                        fn call(
+                            &mut self,
+                            request: tonic::Request<super::Task>,
+                        ) -> Self::Future {
+                            let inner = Arc::clone(&self.0);
+                            let fut = async move {
+                                <T as MapReducer>::send_task_status(&inner, request).await
+                            };
+                            Box::pin(fut)
+                        }
+                    }
+                    let accept_compression_encodings = self.accept_compression_encodings;
+                    let send_compression_encodings = self.send_compression_encodings;
+                    let max_decoding_message_size = self.max_decoding_message_size;
+                    let max_encoding_message_size = self.max_encoding_message_size;
+                    let inner = self.inner.clone();
+                    let fut = async move {
+                        let method = SendTaskStatusSvc(inner);
                         let codec = tonic_prost::ProstCodec::default();
                         let mut grpc = tonic::server::Grpc::new(codec)
                             .apply_compression_config(

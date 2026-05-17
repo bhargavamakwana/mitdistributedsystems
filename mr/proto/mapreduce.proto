@@ -6,9 +6,10 @@ import "google/protobuf/empty.proto";
 package mapreduce;
 
 message Task {
-  string name = 1;
-  string path = 2;
+  string id = 1;
+  repeated string path = 2;
   TaskType type = 3;
+  int32 n_reduce = 4;
 }
 
 message WorkerId {
@@ -24,13 +25,20 @@ message PingResponse {
   string message = 1;
 }
 
+message SendTaskResponse {
+  oneof response {
+    string message = 1;
+    Task task = 2;
+  }
+}
+
 message HeartBeat {
   google.protobuf.Timestamp last_seen = 1;
   google.protobuf.Duration timeout = 2;
 }
 
 service MapReducer {
-  rpc GetTask (google.protobuf.Empty) returns (Task);
+  rpc GetTask (WorkerId) returns (SendTaskResponse);
   rpc Ping (google.protobuf.Empty) returns (PingResponse);
-  rpc SendTaskStatus (google.protobuf.Empty) returns (Task);
+  rpc SendTaskStatus (Task) returns (google.protobuf.Empty);
 }
